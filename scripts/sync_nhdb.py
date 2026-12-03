@@ -1,6 +1,7 @@
 import os
 import re
 import argparse
+from contextlib import nullcontext
 from datetime import datetime, UTC
 from pathlib import Path
 
@@ -221,8 +222,9 @@ def build_source_query(source_table, year_column):
     return f"SELECT * FROM {source_table}"
 
 
-def sync_table(source_table, target_table, year_column=None):
+def sync_table(source_table, target_table, year_column=None, conn=None):
     started_at = datetime.now(UTC)
+    standalone = conn is None
     engine = get_postgres_engine()
     job_name = f"sync_{target_table}"
 
@@ -234,16 +236,18 @@ def sync_table(source_table, target_table, year_column=None):
         sql_conn.close()
 
         df = normalize_columns(df, source_table)
+        if df.empty:
+            raise ValueError(f"Refusing to replace {target_table} with an empty source result")
 
-        with engine.begin() as conn:
-            conn.execute(text(f'DROP TABLE IF EXISTS raw."{target_table}" CASCADE;'))
+        with (nullcontext(conn) if conn is not None else engine.begin()) as conn:
             df.head(0).to_sql(
                 target_table,
                 con=conn,
                 schema="raw",
-                if_exists="replace",
+                if_exists="append",
                 index=False,
             )
+            conn.execute(text(f'TRUNCATE TABLE raw."{target_table}";'))
 
             if len(df) > 0:
                 df.to_sql(
@@ -256,18 +260,21 @@ def sync_table(source_table, target_table, year_column=None):
                     chunksize=1000,
                 )
 
-        log_sync(engine, job_name, started_at, datetime.now(UTC), "success", len(df))
+        if standalone:
+            log_sync(engine, job_name, started_at, datetime.now(UTC), "success", len(df))
         print(f"Synced raw.{target_table}: {len(df)} rows")
+        return len(df)
 
     except Exception as e:
-        log_sync(engine, job_name, started_at, datetime.now(UTC), "failed", 0, str(e))
+        if standalone:
+            log_sync(engine, job_name, started_at, datetime.now(UTC), "failed", 0, str(e))
         raise
 
 
-def create_views():
+def create_views(conn=None):
     engine = get_postgres_engine()
 
-    with engine.begin() as conn:
+    with (nullcontext(conn) if conn is not None else engine.begin()) as conn:
         conn.execute(text("""
             CREATE OR REPLACE VIEW app.bill_latest_status AS
             SELECT DISTINCT ON (sessionyear, legislationid)
@@ -786,11 +793,17 @@ def inspect_source_columns():
 def sync_all():
     engine = get_postgres_engine()
     ensure_schemas_and_log_table(engine)
-
-    for source_table, target_table, year_column in TABLE_MAPPINGS:
-        sync_table(source_table, target_table, year_column)
-
-    create_views()
+    started_at = datetime.now(UTC)
+    total = 0
+    try:
+        with engine.begin() as conn:
+            for source_table, target_table, year_column in TABLE_MAPPINGS:
+                total += sync_table(source_table, target_table, year_column, conn=conn)
+            create_views(conn=conn)
+    except Exception as exc:
+        log_sync(engine, "sync_all", started_at, datetime.now(UTC), "failed", 0, str(exc))
+        raise
+    log_sync(engine, "sync_all", started_at, datetime.now(UTC), "success", total)
 
 
 def main():

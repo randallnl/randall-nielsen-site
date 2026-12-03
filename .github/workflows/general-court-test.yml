@@ -1,0 +1,51 @@
+name: General Court sync test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/general-court-sync-test]
+
+permissions:
+  contents: read
+
+jobs:
+  test-sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: nhdb
+          POSTGRES_USER: nhdb
+          POSTGRES_PASSWORD: temporary-test-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nhdb -d nhdb"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_URL: postgresql+psycopg2://nhdb:temporary-test-password@localhost:5432/nhdb
+      START_SESSION_YEAR: '2025'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install SQL Server ODBC driver
+        run: |
+          curl -fsSL https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb -o /tmp/packages-microsoft-prod.deb
+          sudo dpkg -i /tmp/packages-microsoft-prod.deb
+          sudo apt-get update
+          sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
+      - name: Install Python dependencies
+        run: python -m pip install pandas pyodbc python-dotenv sqlalchemy psycopg2-binary
+      - name: Sync into temporary PostgreSQL
+        run: python scripts/sync_nhdb.py sync
+      - name: Show sync log
+        if: always()
+        env:
+          PGPASSWORD: temporary-test-password
+        run: psql -h localhost -U nhdb -d nhdb -c 'SELECT job_name, status, rows_loaded, started_at, finished_at FROM raw.sync_log ORDER BY id;'

@@ -68,7 +68,7 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: d5363003ca21d5329562c08e649ba429
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: python -u scripts/publish_daily_legislative.py "$RUNNER_TEMP/nhdb-upserts/manifest.json" --database nhdb-sync-staging
+        run: python -u scripts/publish_daily_legislative.py "$RUNNER_TEMP/nhdb-upserts/manifest.json" --database-id 85f6510e-2bfa-48c5-9c92-f9526b1e4c44
       - name: Show sync log
         if: always()
         env:

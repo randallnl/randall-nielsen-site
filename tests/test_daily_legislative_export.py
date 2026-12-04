@@ -1,13 +1,22 @@
 import sqlite3
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from daily_legislative_export import build_statement
+from publish_daily_legislative import statements
 
 
 class UpsertTests(unittest.TestCase):
+    def test_multiline_values_remain_one_statement(self):
+        sql = build_statement("d1_bills", ["sessionyear", "legislationid", "description"], ["sessionyear", "legislationid"], (2025, 1, "first;\nsecond"))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "batch.sql"
+            path.write_text(sql + sql)
+            self.assertEqual(len(list(statements(path))), 2)
+
     def test_updates_source_fields_preserving_editorial_fields(self):
         db = sqlite3.connect(":memory:")
         db.execute("CREATE TABLE d1_legislators (personid INTEGER PRIMARY KEY, firstname TEXT, active INTEGER, slug TEXT, is_free_stater INTEGER)")

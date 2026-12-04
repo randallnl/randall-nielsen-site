@@ -47,7 +47,18 @@ jobs:
       - name: Probe source and load legislative tables
         run: python -u scripts/probe_general_court.py
       - name: Generate and validate D1 upserts without applying them
-        run: python -u scripts/daily_legislative_export.py --output "$RUNNER_TEMP/nhdb-upserts"
+        run: python -u scripts/daily_legislative_export.py --verify-sqlite --output "$RUNNER_TEMP/nhdb-upserts"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install Wrangler
+        run: npm ci
+      - name: Verify D1 secret with a read-only query
+        env:
+          CLOUDFLARE_ACCOUNT_ID: d5363003ca21d5329562c08e649ba429
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler d1 execute nhdb --remote --command 'SELECT COUNT(*) AS bills FROM d1_bills' --json
       - name: Show sync log
         if: always()
         env:

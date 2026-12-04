@@ -2,6 +2,7 @@
 import argparse
 import json
 import math
+import sqlite3
 from pathlib import Path
 
 import pandas as pd
@@ -57,7 +58,7 @@ def build_statement(table, columns, keys, values):
             f"DO UPDATE SET {assignments} WHERE {changed};\n")
 
 
-def prepare(engine, output_dir, start_year, batch_size=3000):
+def prepare(engine, output_dir, start_year, batch_size=3000, verify_sqlite=False):
     output_dir.mkdir(parents=True, exist_ok=True)
     manifest = {"start_year": start_year, "tables": {}, "files": []}
     frames = {}
@@ -78,6 +79,19 @@ def prepare(engine, output_dir, start_year, batch_size=3000):
             manifest["files"].append(str(path))
         print(f"Prepared {len(frame)} rows for {table}", flush=True)
     (output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    if verify_sqlite:
+        with sqlite3.connect(":memory:") as db:
+            for table, frame in frames.items():
+                columns = ", ".join(f'"{col}"' for col in frame.columns)
+                keys = ", ".join(TABLES[table]["keys"])
+                db.execute(f"CREATE TABLE {table} ({columns}, PRIMARY KEY ({keys}))")
+            for filename in manifest["files"]:
+                db.executescript(Path(filename).read_text(encoding="utf-8"))
+            for table, expected in manifest["tables"].items():
+                actual = db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                if actual != expected:
+                    raise ValueError(f"SQLite verification failed for {table}: {actual} != {expected}")
+        print("Verified all generated SQL batches in SQLite", flush=True)
     return manifest
 
 
@@ -85,5 +99,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True)
     parser.add_argument("--start-year", type=int, default=2025)
+    parser.add_argument("--verify-sqlite", action="store_true")
     args = parser.parse_args()
-    prepare(get_postgres_engine(), Path(args.output), args.start_year)
+    prepare(get_postgres_engine(), Path(args.output), args.start_year, verify_sqlite=args.verify_sqlite)

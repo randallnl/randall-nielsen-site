@@ -70,7 +70,7 @@ def main():
         print(f"Published {index}/{len(files)}: {Path(filename).name}", flush=True)
     year = int(manifest["start_year"])
     for table, expected in manifest["tables"].items():
-        where = "" if table == "d1_legislators" else f" WHERE sessionyear >= {year}"
+        where = "" if table in {"d1_legislators", "d1_committees"} else f" WHERE sessionyear >= {year}"
         result = query(account, args.database_id, token, {"sql": f"SELECT COUNT(*) AS count FROM {table}{where}"})
         actual = result[0]["results"][0]["count"]
         if actual < expected:

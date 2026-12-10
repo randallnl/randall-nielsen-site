@@ -3,7 +3,7 @@ name: General Court sync test
 on:
   workflow_dispatch:
   push:
-    branches: [codex/general-court-sync-test]
+    branches: [codex/general-court-sync-test, codex/expand-legislative-sync]
 
 permissions:
   contents: read
@@ -64,6 +64,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: d5363003ca21d5329562c08e649ba429
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx wrangler d1 execute nhdb-sync-staging --remote --yes --file tests/d1_staging_schema.sql
+      - name: Initialize additional staging tables
+        env:
+          CLOUDFLARE_ACCOUNT_ID: d5363003ca21d5329562c08e649ba429
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler d1 execute nhdb-sync-staging --remote --command "$(tr '\n' ' ' < scripts/d1_legislative_source_schema.sql | sed 's/-- Source-owned General Court data, independent of editorial and testimony tables.//')" --json
       - name: Publish to staging D1
         env:
           CLOUDFLARE_ACCOUNT_ID: d5363003ca21d5329562c08e649ba429

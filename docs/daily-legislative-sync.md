@@ -1,6 +1,6 @@
 # Daily legislative data sync
 
-The daily workflow reads bills, legislators and roll-call votes from the General Court SQL Server, loads them into an ephemeral PostgreSQL service, validates the results, and publishes source-owned columns to Cloudflare D1. Testimony has a separate diagnostic and is not refreshed by this workflow.
+The daily workflow reads committees, docket events, sponsors, bills, legislators and roll-call votes from the General Court SQL Server, loads them into an ephemeral PostgreSQL service, validates the results, and publishes source-owned columns to Cloudflare D1. Testimony has a separate diagnostic and is not refreshed by this workflow. The three additional tables are `d1_committees`, `d1_docket`, and `d1_sponsors`; they are source data and do not by themselves add website features.
 
 The workflow runs at 09:17 UTC daily (4:17 a.m. Eastern Standard Time or 5:17 a.m. Eastern Daylight Time). GitHub Actions can delay scheduled runs. The `CLOUDFLARE_API_TOKEN` repository secret needs access to the Cloudflare account's D1 databases. The Cloudflare account ID is configured in the workflow.
 

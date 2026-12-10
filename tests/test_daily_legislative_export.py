@@ -6,10 +6,27 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from daily_legislative_export import build_statement
+from daily_legislative_export import TABLES
 from publish_daily_legislative import statements
 
 
 class UpsertTests(unittest.TestCase):
+    def test_senate_and_house_docket_events_are_distinct(self):
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE d1_docket (sessionyear INTEGER, legislationid INTEGER, statusorder INTEGER, legislativebody TEXT, description TEXT, PRIMARY KEY(sessionyear, legislationid, statusorder, legislativebody))")
+        keys = TABLES["d1_docket"]["keys"]
+        columns = keys + ["description"]
+        for chamber in ("H", "S"):
+            db.execute(build_statement("d1_docket", columns, keys, (2025, 140, 27446000, chamber, chamber)))
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM d1_docket").fetchone()[0], 2)
+
+    def test_null_lsr_does_not_prevent_sponsor_identity(self):
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE d1_sponsors (sessionyear INTEGER, legislationid INTEGER, personid INTEGER, lsr INTEGER, PRIMARY KEY(sessionyear, legislationid, personid))")
+        keys = TABLES["d1_sponsors"]["keys"]
+        db.execute(build_statement("d1_sponsors", keys + ["lsr"], keys, (2026, 2487, 579, None)))
+        self.assertEqual(db.execute("SELECT lsr FROM d1_sponsors").fetchone(), (None,))
+
     def test_multiline_values_remain_one_statement(self):
         sql = build_statement("d1_bills", ["sessionyear", "legislationid", "description"], ["sessionyear", "legislationid"], (2025, 1, "first;\nsecond"))
         with tempfile.TemporaryDirectory() as directory:

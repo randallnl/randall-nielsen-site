@@ -10,6 +10,25 @@ from sqlalchemy import text
 from sync_nhdb import get_postgres_engine
 
 TABLES = {
+    "d1_committees": {
+        "keys": ["committeeid"],
+        "query": """SELECT committeeid, committeecode, longname, committeename,
+            committeeabbreviation, committeelocation, committeephone, oldcommitteesecretary,
+            activecommittee, committeeresearcher, committeesecretary,
+            committeeaideemailaddress, committeeemailaddress, database_name FROM raw.committees""",
+    },
+    "d1_docket": {
+        "keys": ["sessionyear", "legislationid", "statusorder", "legislativebody"],
+        "query": """SELECT sessionyear, legislationid, statusorder, legislativebody, lsr,
+            expandedbillno, statusdate, condensedbillno, description, database_name, orderdate
+            FROM raw.docket WHERE sessionyear >= :start_year""",
+    },
+    "d1_sponsors": {
+        "keys": ["sessionyear", "legislationid", "personid"],
+        "query": """SELECT sessionyear, legislationid, personid, lsr, lsrsequenceno,
+            employeeno, primesponsor, signedoff, username, datemodified, sponsorwithdrawn
+            FROM raw.sponsors WHERE sessionyear >= :start_year""",
+    },
     "d1_bills": {
         "keys": ["sessionyear", "legislationid"],
         "query": """SELECT DISTINCT ON (sessionyear, legislationid) sessionyear, legislationid,
